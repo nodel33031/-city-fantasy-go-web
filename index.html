@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0a0f29">
+  <title>unity</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0a0f29; color: #fff;
+      font-family: -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; touch-action: none; }
+    #unity-canvas { width: 100%; height: 100%; display: block; background: #0a0f29; }
+    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #1b2a6b 0%, #0a0f29 70%); transition: opacity .4s; }
+    #loading h1 { margin: 0 0 6px; font-size: 34px; color: #ffd873; letter-spacing: 2px; text-shadow: 0 0 18px rgba(255,216,115,.6); }
+    #loading p { margin: 4px 0; color: #b9c6ff; font-size: 15px; }
+    #bar { width: 70%; max-width: 360px; height: 10px; margin-top: 26px; border-radius: 5px; background: #1c2550; overflow: hidden;
+      box-shadow: 0 0 10px rgba(84,230,255,.35); }
+    #fill { width: 0; height: 100%; background: linear-gradient(90deg, #54e6ff, #ffd873); transition: width .2s; }
+    #status { margin-top: 12px; font-size: 14px; color: #dfe6ff; }
+    #error { display: none; margin: 18px; padding: 12px; border-radius: 8px; background: #5a1d2b; font-size: 14px; }
+    #credit { position: fixed; bottom: 8px; width: 100%; text-align: center; font-size: 11px; color: #7f8bb8; }
+  </style>
+</head>
+<body>
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="loading">
+    <h1>unity</h1>
+    <p>歸地後第七年，幻獸就在你家門口</p>
+    <div id="bar"><div id="fill"></div></div>
+    <div id="status">下載遊戲資料中… 0%</div>
+    <div id="error"></div>
+    <div id="credit">© OpenStreetMap contributors ・ Weather data by Open-Meteo.com</div>
+  </div>
+  <script>
+    var canvas = document.getElementById('unity-canvas');
+    var fill = document.getElementById('fill');
+    var statusText = document.getElementById('status');
+    var errorBox = document.getElementById('error');
+    var loading = document.getElementById('loading');
+
+    function showError(msg) {
+      errorBox.style.display = 'block';
+      errorBox.textContent = '無法啟動：' + msg + '（請用最新版 Safari 或 Chrome，並重新整理）';
+    }
+
+    var config = {
+      dataUrl: 'Build/WebGL.data.unityweb',
+      frameworkUrl: 'Build/WebGL.framework.js.unityweb',
+      codeUrl: 'Build/WebGL.wasm.unityweb',
+      streamingAssetsUrl: 'StreamingAssets',
+      companyName: "DefaultCompany",
+      productName: "unity",
+      productVersion: "0.1.0",
+      // 存檔在 IndexedDB；讓 Unity 寫完檔自動同步（遊戲裡另外也會手動同步）。
+      autoSyncPersistentDataPath: true,
+      showBanner: function (msg, type) { if (type === 'error') showError(msg); else console.warn(msg); },
+    };
+
+    // 手機上限制解析度，省電也比較順。
+    if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) config.devicePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+
+    var script = document.createElement('script');
+    script.src = 'Build/WebGL.loader.js';
+    script.onload = function () {
+      createUnityInstance(canvas, config, function (progress) {
+        var pct = Math.round(progress * 100);
+        fill.style.width = pct + '%';
+        // 0.9 之後是解壓與初始化，不是下載。
+        statusText.textContent = progress < 0.9 ? '下載遊戲資料中… ' + pct + '%' : '解壓縮與初始化中…';
+      }).then(function () {
+        statusText.textContent = '準備完成';
+        loading.style.opacity = '0';
+        setTimeout(function () { loading.style.display = 'none'; }, 450);
+      }).catch(function (e) { showError(e && e.message ? e.message : String(e)); });
+    };
+    script.onerror = function () { showError('下載失敗，請檢查網路'); };
+    document.body.appendChild(script);
+  </script>
+</body>
+</html>
