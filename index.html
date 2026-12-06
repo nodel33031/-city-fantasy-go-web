@@ -19,11 +19,15 @@
     #fill { width: 0; height: 100%; background: linear-gradient(90deg, #54e6ff, #ffd873); transition: width .2s; }
     #status { margin-top: 12px; font-size: 14px; color: #dfe6ff; }
     #error { display: none; margin: 18px; padding: 12px; border-radius: 8px; background: #5a1d2b; font-size: 14px; }
+    #update { display: none; position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 50%; transform: translateX(-50%);
+      z-index: 10; padding: 12px 20px; min-height: 24px; border-radius: 24px; background: #ffd873; color: #0a0f29; font-size: 15px;
+      font-weight: bold; box-shadow: 0 0 14px rgba(255,216,115,.7); white-space: nowrap; cursor: pointer; }
     #credit { position: fixed; bottom: 8px; width: 100%; text-align: center; font-size: 11px; color: #7f8bb8; }
   </style>
 </head>
 <body>
   <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="update">有新版本，點這裡更新</div>
   <div id="loading">
     <h1>unity</h1>
     <p>歸地後第七年，幻獸就在你家門口</p>
@@ -39,6 +43,47 @@
     var errorBox = document.getElementById('error');
     var loading = document.getElementById('loading');
 
+    // 建置編號：WebBuildMenu 建置完會換成實際編號，並在旁邊寫一份 version.json。
+    // 加到主畫面的 iPhone 網頁 App 常從記憶體恢復舊頁面、不會重新讀取，所以自己去比對伺服器上的版本。
+    var BUILD_ID = '20261206035720';
+    var stamped = BUILD_ID.indexOf('__') !== 0;
+    var unityReady = false;
+    var updateBox = document.getElementById('update');
+
+    function reloadLatest(build) {
+      // 換網址參數，連 index.html 本身也不會讀到快取的舊版。存檔在 IndexedDB，重新載入不會遺失。
+      location.replace(location.pathname + '?v=' + encodeURIComponent(build));
+    }
+
+    function checkForUpdate() {
+      if (!stamped) return;
+      fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (v) {
+          if (!v || !v.build || v.build === BUILD_ID) return;
+          // 還在載入就直接換新版；已經在玩就讓玩家自己點，避免戰鬥打到一半被重新整理。
+          if (!unityReady) { reloadLatest(v.build); return; }
+          updateBox.dataset.build = v.build;
+          updateBox.style.display = 'block';
+        })
+        .catch(function () {});
+    }
+
+    // Unity 在 window／document 上攔觸控並 preventDefault，按鈕自己先處理、不讓事件往上傳。
+    ['touchstart', 'touchmove', 'touchend', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click'].forEach(function (t) {
+      updateBox.addEventListener(t, function (e) {
+        e.stopPropagation();
+        if (t === 'touchend' || t === 'click') reloadLatest(updateBox.dataset.build);
+      });
+    });
+    checkForUpdate();
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkForUpdate(); });
+    window.addEventListener('pageshow', function (e) { if (e.persisted) checkForUpdate(); });
+    setInterval(checkForUpdate, 10 * 60 * 1000);
+
+    // 程式檔加版本參數，避免手機拿快取的舊程式配新資料；資料檔交給 Unity 快取（每次都會向伺服器確認）。
+    var v = stamped ? '?v=' + BUILD_ID : '';
+
     function showError(msg) {
       errorBox.style.display = 'block';
       errorBox.textContent = '無法啟動：' + msg + '（請用最新版 Safari 或 Chrome，並重新整理）';
@@ -46,8 +91,8 @@
 
     var config = {
       dataUrl: 'Build/WebGL.data.unityweb',
-      frameworkUrl: 'Build/WebGL.framework.js.unityweb',
-      codeUrl: 'Build/WebGL.wasm.unityweb',
+      frameworkUrl: 'Build/WebGL.framework.js.unityweb' + v,
+      codeUrl: 'Build/WebGL.wasm.unityweb' + v,
       streamingAssetsUrl: 'StreamingAssets',
       companyName: "DefaultCompany",
       productName: "unity",
@@ -61,7 +106,7 @@
     if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) config.devicePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 
     var script = document.createElement('script');
-    script.src = 'Build/WebGL.loader.js';
+    script.src = 'Build/WebGL.loader.js' + v;
     script.onload = function () {
       createUnityInstance(canvas, config, function (progress) {
         var pct = Math.round(progress * 100);
@@ -70,6 +115,7 @@
         statusText.textContent = progress < 0.9 ? '下載遊戲資料中… ' + pct + '%' : '解壓縮與初始化中…';
       }).then(function () {
         statusText.textContent = '準備完成';
+        unityReady = true;
         loading.style.opacity = '0';
         setTimeout(function () { loading.style.display = 'none'; }, 450);
       }).catch(function (e) { showError(e && e.message ? e.message : String(e)); });
